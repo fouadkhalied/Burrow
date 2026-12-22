@@ -1,40 +1,57 @@
-# VPN tunnel in Go (WireGuard-style skeleton)
+# Burrow
 
-Skeleton for the shipthatcode course "Build a VPN Tunnel". It compiles; every
-`TODO` is yours to fill in. The course starts in Python and its exercises are
-graded stdin/stdout programs, so this repo is the "real project" you grow alongside them.
+A WireGuard-style VPN tunnel written in Go, built to learn how VPNs work underneath.
 
-## Layout, mapped to the course chapters
+> **Work in progress.** It doesn't carry traffic yet and isn't compatible with WireGuard. Don't use it to protect real data.
 
-The course page only names the first and last lesson of each chapter, so the
-mapping below is approximate. Adjust it as you go.
+## Status
 
-| Package | Course chapter |
-|---|---|
-| `internal/tun`, `internal/packet` | 1. VPN Fundamentals (TUN/TAP, encapsulation) |
-| `internal/noise`, `internal/crypto` | 2. Cryptography & Handshake (Noise, X25519, ChaCha20-Poly1305, BLAKE2s) |
-| `internal/router`, `internal/peer`, `internal/config` | 3. Tunneling & Routing (peers, cryptokey routing, endpoints/NAT) |
-| `internal/device`, `cmd/vpn` | 4. Production (the main loops, performance) |
+| Part | Package | Status |
+|---|---|---|
+| Linux TUN device | `internal/tun` | Done |
+| IPv4 header parsing | `internal/packet` | Done |
+| Cryptokey routing (longest-prefix match) | `internal/router` | Done |
+| ChaCha20-Poly1305 transport encryption | `internal/crypto` | Done |
+| Replay protection (2048-counter window) | `internal/crypto` | Done |
+| Peers and endpoint roaming | `internal/peer` | Done |
+| X25519 keys and key derivation | `internal/noise` | Done |
+| Noise-style handshake | `internal/noise` | Not started |
+| Packet loops (TUN ↔ UDP) | `internal/device` | In progress |
 
-## Suggested order
+## Design
 
-1. `router`: make `go test ./internal/router` pass (this is the "Routing Decision" exercise).
-2. `packet.ParseIPv4`, then add a test with a hand-built packet.
-3. `tun.Open`, then print packets from `tunToUDP` to see real traffic.
-4. Send packets unencrypted between two machines/namespaces. Get the tunnel working first.
-5. `crypto.Session` (AEAD + replay window), with a static key.
-6. `noise` handshake to derive keys, then rekeying and roaming.
+```text
+outbound:  TUN -> parse -> route lookup -> encrypt -> UDP
+inbound:   UDP -> find peer -> decrypt -> check source IP -> TUN
+```
+
+A transport packet is an 8-byte counter followed by the ciphertext and a 16-byte authentication tag.
 
 ## Run
 
+Requires Linux and Go 1.26 or later.
+
 ```bash
-go test ./...                     # router tests fail until you implement them
-go build -o vpn ./cmd/vpn
-cp config.example.json config.json
-sudo ./vpn -config config.json    # needs root / CAP_NET_ADMIN
-# in another terminal:
-sudo ip addr add 10.0.0.1/24 dev wg0 && sudo ip link set wg0 up
+go test ./...
+go build -o burrow ./cmd/vpn
+cp config.example.json config.json   # fill in the keys
+sudo ./burrow -config config.json
 ```
 
-Later chapters need: `go get golang.org/x/crypto`.
-Test safely using two network namespaces, not your main network config.
+In another terminal:
+
+```bash
+sudo ip addr add 10.0.0.1/24 dev wg0
+sudo ip link set wg0 up
+```
+
+Some TUN tests are skipped without root.
+
+## Roadmap
+
+1. Make `crypto.Session` safe for concurrent use
+2. Finish the packet loops
+3. Implement the handshake and rekeying
+4. Test end to end between two network namespaces
+
+Built alongside the shipthatcode course "Build a VPN Tunnel".

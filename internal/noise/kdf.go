@@ -18,7 +18,7 @@ func hmacSHA256(key, msg []byte) [32]byte {
 func kdf2(key, input []byte) (out1, out2 [32]byte) {
 	temp := hmacSHA256(key, input)
 	out1 = hmacSHA256(temp[:], []byte{0x01})
-	
+
 	// input 2
 	result := make([]byte, 33)
 	copy(result, out1[:])
